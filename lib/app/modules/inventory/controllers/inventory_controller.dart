@@ -6,8 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:reactive_forms/reactive_forms.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:restic_movil/app/data/models/inventory_item_model.dart';
-import 'package:restic_movil/app/data/models/stock_movement_model.dart';
-import 'package:restic_movil/app/data/repositories/inventory_repository.dart';
+import 'package:restic_movil/app/data/models/stock_movement_model.dart';import 'package:restic_movil/app/data/repositories/inventory_repository.dart';
 import 'package:restic_movil/app/data/services/storage_service.dart';
 import 'package:restic_movil/app/modules/inventory/views/widgets/associated_products_dialog.dart';
 import 'package:restic_movil/app/modules/inventory/views/widgets/inventory_item_form_dialog.dart';
@@ -23,14 +22,23 @@ class InventoryController extends GetxController {
 
   InventoryController(this._inventoryRepository);
 
+  static const int _pageSize = 100;
+
   final RxInt selectedTab = 0.obs;
   final RxList<InventoryItemModel> items = <InventoryItemModel>[].obs;
   final RxList<InventoryItemModel> alerts = <InventoryItemModel>[].obs;
   final RxList<StockMovementModel> movements = <StockMovementModel>[].obs;
   final RxBool canEdit = false.obs;
 
+  // Paginacion de movimientos (backend page/size).
+  final RxInt movementsPage = 0.obs;
+  final RxBool movementsHasMore = false.obs;
+  final RxInt movementsTotal = 0.obs;
+  final RxBool isLoadingMore = false.obs;
+
   final RxString filterInventoryItemId = ''.obs;
   final RxString filterType = ''.obs;
+  final RxString filterPreset = 'today'.obs;
   final Rxn<DateTime> filterFromDate = Rxn<DateTime>();
   final Rxn<DateTime> filterToDate = Rxn<DateTime>();
   final RxBool hasActiveFilters = false.obs;
@@ -58,26 +66,25 @@ class InventoryController extends GetxController {
     loadAll();
   }
 
-  /// Carga en paralelo insumos, alertas y movimientos para renderizar el modulo.
+  /// Carga en paralelo insumos, alertas y la primera pagina de movimientos
+  /// (rango "Hoy" por defecto) para renderizar el modulo.
   Future<void> loadAll() async {
     filterInventoryItemId.value = '';
     filterType.value = '';
-    filterFromDate.value = null;
-    filterToDate.value = null;
+    _applyPresetDates('today');
     hasActiveFilters.value = false;
 
     Get.showOverlay(
       loadingWidget: const LoadingCharging(),
       asyncFunction: () async {
         try {
-          final result = await Future.wait([
+          final results = await Future.wait([
             _inventoryRepository.getItems(),
             _inventoryRepository.getAlerts(),
-            _inventoryRepository.getMovements(),
+            _fetchMovementsPage(0, append: false),
           ]);
-          items.assignAll(result[0] as List<InventoryItemModel>);
-          alerts.assignAll(result[1] as List<InventoryItemModel>);
-          movements.assignAll(result[2] as List<StockMovementModel>);
+          items.assignAll(results[0] as List<InventoryItemModel>);
+          alerts.assignAll(results[1] as List<InventoryItemModel>);
         } catch (e) {
           final message = ExceptionHandler.extractMessage(e);
           Get.dialog(ModalError(message: message));
@@ -86,19 +93,17 @@ class InventoryController extends GetxController {
     );
   }
 
-  /// Carga movimientos con los filtros activos actuales.
-  Future<void> loadMovements() async {
-    final fromDateStr = filterFromDate.value?.toIso8601String();
-    final toDateStr = filterToDate.value?.toIso8601String();
-
+  /// Recarga insumos + alertas + movimientos respetando los filtros activos
+  /// (se usa tras crear/editar/eliminar para no resetear el contexto del usuario).
+  Future<void> _refreshAll() async {
     try {
-      final result = await _inventoryRepository.getMovements(
-        inventoryItemId: filterInventoryItemId.value.isEmpty ? null : filterInventoryItemId.value,
-        type: filterType.value.isEmpty ? null : filterType.value,
-        fromDate: fromDateStr,
-        toDate: toDateStr,
-      );
-      movements.assignAll(result);
+      final results = await Future.wait([
+        _inventoryRepository.getItems(),
+        _inventoryRepository.getAlerts(),
+        _fetchMovementsPage(0, append: false),
+      ]);
+      items.assignAll(results[0] as List<InventoryItemModel>);
+      alerts.assignAll(results[1] as List<InventoryItemModel>);
       _updateHasActiveFilters();
     } catch (e) {
       final message = ExceptionHandler.extractMessage(e);
@@ -106,12 +111,85 @@ class InventoryController extends GetxController {
     }
   }
 
+  /// Aplica la pagina solicitada de movimientos al estado.
+  Future<void> _fetchMovementsPage(int page, {required bool append}) async {
+    final result = await _inventoryRepository.getMovementsPaged(
+      inventoryItemId: filterInventoryItemId.value.isEmpty ? null : filterInventoryItemId.value,
+      type: filterType.value.isEmpty ? null : filterType.value,
+      fromDate: _dateParam(filterFromDate.value, endOfDay: false),
+      toDate: _dateParam(filterToDate.value, endOfDay: true),
+      page: page,
+      size: _pageSize,
+    );
+    final mapped = result.items;
+    if (append) {
+      movements.addAll(mapped);
+    } else {
+      movements.assignAll(mapped);
+      movementsPage.value = page;
+    }
+    movementsHasMore.value = result.hasNext;
+    movementsTotal.value = result.total;
+  }
+
+  /// Carga movimientos (pagina 0) con los filtros activos actuales.
+  Future<void> loadMovements() async {
+    try {
+      await _fetchMovementsPage(0, append: false);
+      _updateHasActiveFilters();
+    } catch (e) {
+      final message = ExceptionHandler.extractMessage(e);
+      Get.dialog(ModalError(message: message));
+    }
+  }
+
+  /// Carga la siguiente pagina y agrega los resultados al final de la lista.
+  Future<void> loadMore() async {
+    if (!movementsHasMore.value || isLoadingMore.value) return;
+    isLoadingMore.value = true;
+    try {
+      await _fetchMovementsPage(movementsPage.value + 1, append: true);
+      movementsPage.value = movementsPage.value + 1;
+    } catch (e) {
+      final message = ExceptionHandler.extractMessage(e);
+      Get.dialog(ModalError(message: message));
+    } finally {
+      isLoadingMore.value = false;
+    }
+  }
+
+  /// Convierte una fecha a ISO con hora explicita: el backend rechaza date-only
+  /// (fromDate 00:00:00, toDate 23:59:59 para cubrir el dia completo).
+  String? _dateParam(DateTime? date, {required bool endOfDay}) {
+    if (date == null) return null;
+    final normalized = DateTime(date.year, date.month, date.day, endOfDay ? 23 : 0, endOfDay ? 59 : 0, endOfDay ? 59 : 0);
+    final two = (int v) => v.toString().padLeft(2, '0');
+    return '${normalized.year}-${two(normalized.month)}-${two(normalized.day)}'
+        'T${two(normalized.hour)}:${two(normalized.minute)}:${two(normalized.second)}';
+  }
+
+  void _applyPresetDates(String preset) {
+    filterPreset.value = preset;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (preset == 'all') {
+      filterFromDate.value = null;
+      filterToDate.value = null;
+    } else if (preset == 'today') {
+      filterFromDate.value = today;
+      filterToDate.value = today;
+    } else {
+      final days = preset == 'week' ? 6 : 29;
+      filterFromDate.value = today.subtract(Duration(days: days));
+      filterToDate.value = today;
+    }
+  }
+
   void _updateHasActiveFilters() {
     hasActiveFilters.value =
         filterInventoryItemId.value.isNotEmpty ||
         filterType.value.isNotEmpty ||
-        filterFromDate.value != null ||
-        filterToDate.value != null;
+        filterPreset.value != 'today';
   }
 
   void setFilterInventoryItem(String? value) {
@@ -124,18 +202,23 @@ class InventoryController extends GetxController {
     loadMovements();
   }
 
+  /// Chips de rango rapido: today / week / month / all.
+  void setPreset(String preset) {
+    _applyPresetDates(preset);
+    loadMovements();
+  }
+
   Future<void> setDateRange(DateTime? from, DateTime? to) async {
     filterFromDate.value = from;
     filterToDate.value = to;
+    filterPreset.value = 'custom';
     loadMovements();
   }
 
   void clearFilters() {
     filterInventoryItemId.value = '';
     filterType.value = '';
-    filterFromDate.value = null;
-    filterToDate.value = null;
-    hasActiveFilters.value = false;
+    _applyPresetDates('today');
     loadMovements();
   }
 
@@ -183,7 +266,7 @@ class InventoryController extends GetxController {
           } else {
             await _inventoryRepository.updateItem(itemId, data);
           }
-          await loadAll();
+          await _refreshAll();
           Get.back();
           Get.dialog(
             ModalInfo(
@@ -217,7 +300,7 @@ class InventoryController extends GetxController {
             asyncFunction: () async {
               try {
                 await _inventoryRepository.deleteItem(id);
-                await loadAll();
+                await _refreshAll();
                 Get.dialog(
                   const ModalInfo(
                     title: 'Exito',
@@ -285,7 +368,7 @@ class InventoryController extends GetxController {
       asyncFunction: () async {
         try {
           await _inventoryRepository.createManualMovement(data);
-          await loadAll();
+          await _refreshAll();
           Get.back();
           Get.dialog(
             const ModalInfo(
@@ -328,8 +411,8 @@ class InventoryController extends GetxController {
     if (movements.isEmpty) return;
     isExportingMovements.value = true;
     try {
-      final fromDateStr = filterFromDate.value?.toIso8601String();
-      final toDateStr = filterToDate.value?.toIso8601String();
+      final fromDateStr = _dateParam(filterFromDate.value, endOfDay: false);
+      final toDateStr = _dateParam(filterToDate.value, endOfDay: true);
 
       final bytes = await _inventoryRepository.downloadMovementsCsv(
         inventoryItemId: filterInventoryItemId.value.isEmpty ? null : filterInventoryItemId.value,

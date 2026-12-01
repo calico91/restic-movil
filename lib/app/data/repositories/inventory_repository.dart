@@ -137,6 +137,33 @@ class InventoryRepository {
     }
   }
 
+  /// Movimientos paginados (backend page/size); devuelve StockMovementPageModel.
+  Future<StockMovementPageModel> getMovementsPaged({
+    String? inventoryItemId,
+    String? type,
+    String? fromDate,
+    String? toDate,
+    int page = 0,
+    int size = 100,
+  }) async {
+    try {
+      final response = await _client.get(
+        UrlPaths.inventoryMovements,
+        parameters: {
+          'page': '$page',
+          'size': '$size',
+          if (inventoryItemId != null && inventoryItemId.isNotEmpty) 'inventoryItemId': inventoryItemId,
+          if (type != null && type.isNotEmpty) 'type': type,
+          if (fromDate != null && fromDate.isNotEmpty) 'fromDate': fromDate,
+          if (toDate != null && toDate.isNotEmpty) 'toDate': toDate,
+        },
+      );
+      return StockMovementPageModel.fromJson(response as Map<String, dynamic>);
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   Future<void> createManualMovement(Map<String, dynamic> data) async {
     try {
       await _client.post(UrlPaths.inventoryMovements, body: data);

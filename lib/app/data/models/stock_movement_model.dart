@@ -67,3 +67,32 @@ class StockMovementModel {
     };
   }
 }
+
+/// Respuesta paginada del backend para GET /inventory/movements.
+class StockMovementPageModel {
+  final List<StockMovementModel> items;
+  final int page;
+  final int size;
+  final int total;
+  final bool hasNext;
+
+  StockMovementPageModel({
+    required this.items,
+    required this.page,
+    required this.size,
+    required this.total,
+    required this.hasNext,
+  });
+
+  factory StockMovementPageModel.fromJson(Map<String, dynamic> json) {
+    return StockMovementPageModel(
+      items: (json['items'] as List? ?? [])
+          .map((e) => StockMovementModel.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      page: (json['page'] as num?)?.toInt() ?? 0,
+      size: (json['size'] as num?)?.toInt() ?? 0,
+      total: (json['total'] as num?)?.toInt() ?? 0,
+      hasNext: json['hasNext'] as bool? ?? false,
+    );
+  }
+}

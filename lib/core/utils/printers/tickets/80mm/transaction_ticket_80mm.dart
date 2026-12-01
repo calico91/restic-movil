@@ -170,7 +170,9 @@ class TransactionTicket80mm implements PrintableTicket {
     PrinterUtils.printCurrencyRow(printer, 'Subtotal:       ', subtotal, 1);
     PrinterUtils.printSurcharges(printer, transaction.surcharges);
     if ((transaction.tipAmount ?? 0) > 0) {
-      PrinterUtils.printCurrencyRow(printer, 'Propina:        ', transaction.tipAmount!, 1);
+      // Etiqueta en su linea y monto alineado a la columna comun de totales.
+      printer.printCustom('Servicio voluntario:', 1, 0);
+      PrinterUtils.printCurrencyRow(printer, ' ' * 16, transaction.tipAmount!, 1);
     }
     printer.printCustom('TOTAL A PAGAR: ${PrinterUtils.formatCurrency(transaction.totalAmount ?? 0)}'.withoutDiacritics, 2, 1);
     printer.printNewLine();

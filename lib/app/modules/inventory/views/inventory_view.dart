@@ -155,11 +155,15 @@ class InventoryView extends GetView<InventoryController> {
             }
 
             return RefreshIndicator(
-              onRefresh: () async => controller.loadAll(),
+              onRefresh: () => controller.loadMovements(),
               child: ListView.builder(
                 padding: const EdgeInsets.all(16),
-                itemCount: controller.movements.length,
+                itemCount:
+                    controller.movements.length + (controller.movementsHasMore.value ? 1 : 0),
                 itemBuilder: (_, index) {
+                  if (index >= controller.movements.length) {
+                    return _buildLoadMoreButton();
+                  }
                   return StockMovementCard(movement: controller.movements[index]);
                 },
               ),
@@ -170,56 +174,107 @@ class InventoryView extends GetView<InventoryController> {
     );
   }
 
+  Widget _buildLoadMoreButton() {
+    return Obx(() {
+      if (!controller.movementsHasMore.value) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Center(
+          child: controller.isLoadingMore.value
+              ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : OutlinedButton.icon(
+                  onPressed: controller.loadMore,
+                  icon: const Icon(Icons.expand_more, size: 18),
+                  label: const Text('Cargar más'),
+                ),
+        ),
+      );
+    });
+  }
+
   Widget _buildFilterBar() {
     final dateFormat = DateFormat('dd/MM/yy');
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
         color: Colors.grey.shade50,
         border: Border(bottom: BorderSide(color: Colors.grey.shade300)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Obx(() => Row(
-          children: [
-            _buildInsumoDropdown(),
-            const SizedBox(width: 8),
-            _buildTypeDropdown(),
-            const SizedBox(width: 8),
-            _buildDateButton(dateFormat),
-            if (controller.hasActiveFilters.value) ...[
-              const SizedBox(width: 8),
-              _buildClearButton(),
-            ],
-            const SizedBox(width: 8),
-            Obx(() => ElevatedButton.icon(
-              onPressed: controller.isExportingMovements.value ||
-                      controller.movements.isEmpty
-                  ? null
-                  : controller.exportMovementsCsv,
-              icon: controller.isExportingMovements.value
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.download, size: 18),
-              label: Text(controller.isExportingMovements.value
-                  ? 'Exportando...'
-                  : 'Exportar CSV'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue,
-                foregroundColor: Colors.white,
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildPresetChips(),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Obx(() => Row(
+              children: [
+                _buildInsumoDropdown(),
+                const SizedBox(width: 8),
+                _buildTypeDropdown(),
+                const SizedBox(width: 8),
+                _buildDateButton(dateFormat),
+                if (controller.hasActiveFilters.value) ...[
+                  const SizedBox(width: 8),
+                  _buildClearButton(),
+                ],
+                const SizedBox(width: 8),
+                ElevatedButton.icon(
+                  onPressed: controller.isExportingMovements.value ||
+                          controller.movements.isEmpty
+                      ? null
+                      : controller.exportMovementsCsv,
+                  icon: controller.isExportingMovements.value
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.download, size: 18),
+                  label: Text(controller.isExportingMovements.value
+                      ? 'Exportando...'
+                      : 'Exportar CSV'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blue,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
             )),
-          ],
-        )),
+          ),
+        ],
       ),
     );
+  }
+
+  Widget _buildPresetChips() {
+    const presets = [
+      ('today', 'Hoy'),
+      ('week', '7 días'),
+      ('month', '30 días'),
+      ('all', 'Todo'),
+    ];
+
+    return Obx(() => Wrap(
+      spacing: 6,
+      children: presets
+          .map((p) => ChoiceChip(
+                label: Text(p.$2, style: const TextStyle(fontSize: 12)),
+                selected: controller.filterPreset.value == p.$1,
+                onSelected: (_) => controller.setPreset(p.$1),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ))
+          .toList(),
+    ));
   }
 
   Widget _buildInsumoDropdown() {

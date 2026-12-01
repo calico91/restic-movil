@@ -10,6 +10,15 @@ import 'widgets/user_form_dialog.dart';
 class UsersView extends GetView<UsersController> {
   const UsersView({super.key});
 
+  /// Las cuentas SUPER (entregadas por Restic) solo las gestiona el propio
+  /// SUPER: el backend rechaza (E11) editar/restablecer/desactivar.
+  bool _canManage(UserModel user) {
+    if (user.roles.contains('SUPER')) {
+      return controller.currentUserRoles.contains('SUPER');
+    }
+    return true;
+  }
+
   void _showUserForm(BuildContext context, [UserModel? user]) {
     Get.dialog(
       UserFormDialog(
@@ -95,71 +104,73 @@ class UsersView extends GetView<UsersController> {
                     ),
                   ],
                 ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Switch(
-                      value: user.isActive,
-                      onChanged: (value) {
-                         Get.dialog(
-                          AlertDialog(
-                            title: Text(value ? 'Activar Usuario' : 'Desactivar Usuario'),       
-                            content: Text(
-                              '¿Estás seguro de que quieres ${value ? 'activar' : 'desactivar'} a ${user.username}?'
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Get.back(),
-                                child: const Text('Cancelar'),
-                              ),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52E2D)),
-                                onPressed: () {
-                                  Get.back();
-                                  controller.toggleUserStatus(user);       
-                                },
-                                child: const Text('Aceptar', style: TextStyle(color: Colors.white)),
-                              ),
-                            ],
+                trailing: _canManage(user)
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Switch(
+                            value: user.isActive,
+                            onChanged: (value) {
+                               Get.dialog(
+                                AlertDialog(
+                                  title: Text(value ? 'Activar Usuario' : 'Desactivar Usuario'),
+                                  content: Text(
+                                    '¿Estás seguro de que quieres ${value ? 'activar' : 'desactivar'} a ${user.username}?'
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Get.back(),
+                                      child: const Text('Cancelar'),
+                                    ),
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52E2D)),
+                                      onPressed: () {
+                                        Get.back();
+                                        controller.toggleUserStatus(user);
+                                      },
+                                      child: const Text('Aceptar', style: TextStyle(color: Colors.white)),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                            activeThumbColor: const Color(0xFF0D47A1),
                           ),
-                        );
-                      },
-                      activeThumbColor: const Color(0xFF0D47A1),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.vpn_key_sharp, color: Color(0xFFE52E2D)),
-                      tooltip: 'Restablecer Contraseña',
-                      onPressed: () {
-                        // Dialog de confirmación
-                        Get.dialog(
-                          AlertDialog(
-                            title: const Text('Restablecer Contraseña'),
-                            content: Text(
-                              '¿Estas seguro de que quieres restablecer la contrasena de ${user.username}? Se generara una nueva contrasena temporal.'
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Get.back(),
-                                child: const Text('Cancelar'),
-                              ),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52E2D)),
-                                onPressed: () {
-                                  Get.back();
-                                  controller.resetUserPassword(user.username!, user.id!);
-                                },
-                                child: const Text('Aceptar', style: TextStyle(color: Colors.white)),
-                              ),
-                            ],
+                          IconButton(
+                            icon: const Icon(Icons.vpn_key_sharp, color: Color(0xFFE52E2D)),
+                            tooltip: 'Restablecer Contraseña',
+                            onPressed: () {
+                              // Dialog de confirmación
+                              Get.dialog(
+                                AlertDialog(
+                                  title: const Text('Restablecer Contraseña'),
+                                  content: Text(
+                                    '¿Estas seguro de que quieres restablecer la contrasena de ${user.username}? Se generara una nueva contrasena temporal.'
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Get.back(),
+                                      child: const Text('Cancelar'),
+                                    ),
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52E2D)),
+                                      onPressed: () {
+                                        Get.back();
+                                        controller.resetUserPassword(user.username!, user.id!);
+                                      },
+                                      child: const Text('Aceptar', style: TextStyle(color: Colors.white)),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
-                    CustomEditButton(
-                      onPressed: () => _showUserForm(context, user),
-                    ),
-                  ],
-                ),
+                          CustomEditButton(
+                            onPressed: () => _showUserForm(context, user),
+                          ),
+                        ],
+                      )
+                    : const SizedBox.shrink(),
               ),
             );
           },
