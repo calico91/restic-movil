@@ -20,6 +20,11 @@ class UserFormDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // El rol SUPER es entregado por Restic: no es asignable desde la app.
+    // Si se edita una cuenta que ya lo tiene, queda prefijado en el
+    // FormArray (sin checkbox) y viaja intacto en el payload.
+    final assignableRoles = roles.where((r) => r.name != 'SUPER').toList();
+
     final form = FormGroup({
       'username': FormControl<String>(
         value: user?.username,
@@ -182,7 +187,7 @@ class UserFormDialog extends StatelessWidget {
             formArrayName: 'roles',
             builder: (context, formArray, child) {
               return Column(
-                children: roles.map((role) {
+                children: assignableRoles.map((role) {
                   final isSelected = formArray.controls.any(
                     (c) => c.value == role.name,
                   );

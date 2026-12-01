@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:restic_movil/app/data/models/user_model.dart';
 import 'package:restic_movil/app/data/repositories/users_repository.dart';
+import 'package:restic_movil/app/data/services/storage_service.dart';
 import 'package:restic_movil/core/utils/animations/loading_charging.dart';
 import 'package:restic_movil/core/utils/helpers/exception_handler.dart';
 import 'package:restic_movil/core/utils/modals/modal_info.dart';
@@ -11,11 +12,15 @@ import 'package:restic_movil/core/utils/snackbars/info_snackbar.dart';
 
 class UsersController extends GetxController {
   final UsersRepository _repository;
+  final StorageService _storageService = Get.find<StorageService>();
 
   UsersController(this._repository);
 
   final RxList<UserModel> users = <UserModel>[].obs;
   final RxList<UserRole> roles = <UserRole>[].obs;
+  /// Roles del usuario logueado: la cuenta SUPER entregada por Restic solo
+  /// puede ser gestionada por el propio SUPER (el backend rechaza con E11).
+  final RxList<String> currentUserRoles = <String>[].obs;
 
   @override
   void onReady() {
@@ -33,6 +38,8 @@ class UsersController extends GetxController {
           final rolesData = await _repository.getRoles();
           users.assignAll(usersData);
           roles.assignAll(rolesData);
+          final storedUser = await _storageService.getUser();
+          currentUserRoles.assignAll(storedUser?.roles ?? <String>[]);
         } catch (e) {
           ErrorHandler.showErrorDialog(e);
         }
