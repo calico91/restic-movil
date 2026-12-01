@@ -90,6 +90,16 @@ class MockInventoryRepository implements InventoryRepository {
   }) async => <StockMovementModel>[];
 
   @override
+  Future<StockMovementPageModel> getMovementsPaged({
+    String? inventoryItemId,
+    String? type,
+    String? fromDate,
+    String? toDate,
+    int page = 0,
+    int size = 100,
+  }) async => StockMovementPageModel(items: [], page: page, size: size, total: 0, hasNext: false);
+
+  @override
   Future<List<ProductRecipeModel>> getRecipesForProduct(String productId) async => <ProductRecipeModel>[];
 
   @override
