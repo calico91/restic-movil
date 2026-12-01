@@ -115,8 +115,14 @@ class PrecountTicket58mm implements PrintableTicket {
     PrinterUtils.printCurrencyRow(printer, 'Subtotal:       ', subtotal, 1);
     PrinterUtils.printSurcharges(printer, order.surcharges);
 
-    final String tipLabel = 'Servicio (${tipPercentage.toStringAsFixed(0)}%):'.padRight(16);
-    PrinterUtils.printCurrencyRow(printer, tipLabel, tipAmount, 1);
+    // Etiqueta mas larga que las 16 chars de las demas filas de totales:
+    // etiqueta en su linea y monto alineado a la misma columna abajo.
+    printer.printCustom(
+      'Servicio voluntario (${tipPercentage.toStringAsFixed(0)}%):',
+      1,
+      0,
+    );
+    PrinterUtils.printCurrencyRow(printer, ' ' * 16, tipAmount, 1);
     PrinterUtils.printCurrencyRow(printer, 'TOTAL A PAGAR:  ', total, 2);
 
     printer.printNewLine();

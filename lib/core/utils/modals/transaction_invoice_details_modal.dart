@@ -168,7 +168,7 @@ class TransactionInvoiceDetailsModal extends StatelessWidget {
                 _buildTotalRow('${s.description}:', s.amount),
             ],
             if ((receipt.tipAmount ?? 0) > 0)
-              _buildTotalRow('Propina:', receipt.tipAmount!),
+              _buildTotalRow('Servicio voluntario:', receipt.tipAmount!),
             _buildTotalRow(
               'TOTAL A PAGAR:',
               receipt.totalAmount ?? 0,
